@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="Aliance.API/Aliance.API.csproj" />
+    <Project Path="Aliance.Application/Aliance.Application.csproj" />
+    <Project Path="Aliance.Domain/Aliance.Domain.csproj" />
+    <Project Path="Aliance.Infrastructure/Aliance.Infrastructure.csproj" />
+  </Folder>
+</Solution>
