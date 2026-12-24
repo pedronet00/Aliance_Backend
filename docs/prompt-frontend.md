@@ -28,7 +28,7 @@ React 19 + TypeScript + Vite, `react-router-dom` 7, `lucide-react` (ícones), `r
 src/
   domain/models/          tipos TypeScript dos DTOs da API e enums (como union de strings)
   infrastructure/
-    config/api.ts         API_BASE_URL (dev: http://localhost:5101/api/v1; prod: https://api.aliance.com.br/api/v1)
+    config/api.ts         API_BASE_URL (dev: http://localhost:5101/api/v1; prod: https://api.aliance.app.br/api/v1)
     api/apiClient.ts      fetch com envelope, token, refresh e download de arquivo
     api/*Service.ts       um service por área (authService, membroService, contribuicaoService, cultoService...)
   application/contexts/   AuthContext (usuário, perfis, igreja ativa), ThemeContext

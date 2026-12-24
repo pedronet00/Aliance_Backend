@@ -3,6 +3,7 @@ using Aliance.Application.Common;
 using Aliance.Application.Igrejas;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace Aliance.API.Controllers;
 
@@ -24,6 +25,17 @@ public class IgrejasController(IIgrejaService service) : ApiControllerBase
 
     [Authorize(Policy = Policies.Administracao), HttpPut("atual")]
     public async Task<IActionResult> AtualizarAtual(AtualizarIgrejaRequest request, CancellationToken ct) => Responder(await service.AtualizarAtualAsync(request, ct));
+}
+
+[Route("api/v1/cadastro")]
+public class CadastroController(IIgrejaService service) : ApiControllerBase
+{
+    /// <summary>
+    /// Cadastro público de uma nova igreja (gratuito). O responsável vira Administrador e recebe por e-mail o link para criar a senha.
+    /// A resposta é a mesma se o e-mail já tiver conta: nesse caso, a orientação vai por e-mail.
+    /// </summary>
+    [AllowAnonymous, EnableRateLimiting("cadastro"), HttpPost]
+    public async Task<IActionResult> Cadastrar(CadastroIgrejaRequest request, CancellationToken ct) => Responder(await service.CadastrarAsync(request, ct));
 }
 
 [Route("api/v1/congregacoes")]

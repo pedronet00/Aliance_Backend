@@ -1,3 +1,4 @@
+using Aliance.Application.Configurations;
 using Aliance.Application.Emails;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -10,7 +11,7 @@ namespace Aliance.Infrastructure.Emails;
 /// Envio pela API HTTP do Resend (mesma abordagem do OdonTech), com suporte a lote
 /// (https://resend.com/docs/api-reference/emails/send-batch-emails). Nunca lança exceção.
 /// </summary>
-public class ResendEmailSender(IHttpClientFactory httpClientFactory, IOptions<ResendOptions> options, ILogger<ResendEmailSender> logger) : IEmailSender
+public class ResendEmailSender(IHttpClientFactory httpClientFactory, IOptions<ResendOptions> options, IOptions<EmailOptions> emailOptions, ILogger<ResendEmailSender> logger) : IEmailSender
 {
     public const string HttpClientName = "Resend";
     private const int TamanhoLote = 100;
@@ -27,7 +28,7 @@ public class ResendEmailSender(IHttpClientFactory httpClientFactory, IOptions<Re
 
         try
         {
-            var response = await Cliente().PostAsJsonAsync("emails", Montar(mensagem), ct);
+            var response = await Cliente().PostAsJsonAsync("emails", MontarComImagens(mensagem), ct);
 
             if (!response.IsSuccessStatusCode)
             {
@@ -64,7 +65,7 @@ public class ResendEmailSender(IHttpClientFactory httpClientFactory, IOptions<Re
         {
             try
             {
-                var response = await Cliente().PostAsJsonAsync("emails/batch", lote.Select(Montar).ToList(), ct);
+                var response = await Cliente().PostAsJsonAsync("emails/batch", lote.Select(m => Montar(m, LogosAliance.SemEmbutir(m.Html, emailOptions.Value.ApiPublicUrl))).ToList(), ct);
 
                 if (!response.IsSuccessStatusCode)
                 {
@@ -91,14 +92,21 @@ public class ResendEmailSender(IHttpClientFactory httpClientFactory, IOptions<Re
 
     private HttpClient Cliente() => httpClientFactory.CreateClient(HttpClientName);
 
-    private ResendEmailRequest Montar(EmailMensagem m)
+    private ResendEmailRequest MontarComImagens(EmailMensagem m)
+    {
+        var imagens = LogosAliance.Citadas(m.Html)
+            .Select(i => new ResendAttachment($"{i.Nome}.png", Convert.ToBase64String(i.Conteudo), "image/png", i.Nome)).ToList();
+        return Montar(m, m.Html) with { Attachments = imagens.Count == 0 ? null : imagens };
+    }
+
+    private ResendEmailRequest Montar(EmailMensagem m, string html)
     {
         var nome = (m.NomeRemetente ?? _options.FromName).Replace("\"", "'");
         return new ResendEmailRequest(
             From: $"\"{nome}\" <{_options.FromEmail}>",
             To: [m.Para],
             Subject: m.Assunto,
-            Html: m.Html,
+            Html: html,
             Text: m.Texto,
             ReplyTo: m.ResponderPara ?? (string.IsNullOrWhiteSpace(_options.ReplyTo) ? null : _options.ReplyTo));
     }
@@ -109,7 +117,14 @@ public class ResendEmailSender(IHttpClientFactory httpClientFactory, IOptions<Re
         [property: JsonPropertyName("subject")] string Subject,
         [property: JsonPropertyName("html")] string Html,
         [property: JsonPropertyName("text")] string Text,
-        [property: JsonPropertyName("reply_to"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ReplyTo);
+        [property: JsonPropertyName("reply_to"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ReplyTo,
+        [property: JsonPropertyName("attachments"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<ResendAttachment>? Attachments = null);
+
+    private sealed record ResendAttachment(
+        [property: JsonPropertyName("filename")] string Filename,
+        [property: JsonPropertyName("content")] string Content,
+        [property: JsonPropertyName("content_type")] string ContentType,
+        [property: JsonPropertyName("content_id")] string ContentId);
 
     private sealed record ResendIdResponse([property: JsonPropertyName("id")] string? Id);
 

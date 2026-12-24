@@ -27,7 +27,8 @@ public class IgrejaQueries(AppDbContext ctx) : IIgrejaQueries
             i.Email == null ? null : i.Email.Endereco,
             i.Telefone == null ? null : i.Telefone.Numero,
             EnderecoDto.De(i.Endereco), i.LogoUrl, i.Ativa, i.DataCriacao,
-            ctx.Congregacoes.IgnoreQueryFilters().Count(c => c.IgrejaId == i.Id)));
+            ctx.Congregacoes.IgnoreQueryFilters().Count(c => c.IgrejaId == i.Id),
+            ctx.Users.Any(u => u.IgrejaId == i.Id && u.PasswordHash != null)));
 
     public async Task<List<CongregacaoResponse>> ListarCongregacoesAsync(bool incluirInativas, Guid? somente, CancellationToken ct)
     {

@@ -9,7 +9,7 @@ public class ResendOptions
     public string BaseUrl { get; set; } = "https://api.resend.com/";
 
     /// <summary>Endereço remetente (domínio verificado no Resend).</summary>
-    public string FromEmail { get; set; } = "contato@agnustech.com.br";
+    public string FromEmail { get; set; } = "contato@aliance.app.br";
 
     /// <summary>Nome padrão do remetente, quando o e-mail não informa o da igreja.</summary>
     public string FromName { get; set; } = "Aliance";

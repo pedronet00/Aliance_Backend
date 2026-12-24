@@ -9,11 +9,13 @@ using Aliance.Domain.Repositories;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging;
+using System.Text.RegularExpressions;
 
 namespace Aliance.Application.Igrejas;
 
 public interface IIgrejaService
 {
+    Task<Result<CadastroIgrejaResponse>> CadastrarAsync(CadastroIgrejaRequest request, CancellationToken ct);
     Task<Result<CriarIgrejaResponse>> CriarAsync(CriarIgrejaRequest request, CancellationToken ct);
     Task<Result<List<IgrejaResponse>>> ListarAsync(string? busca, CancellationToken ct);
     Task<Result<IgrejaResponse>> ObterAtualAsync(CancellationToken ct);
@@ -28,7 +30,7 @@ public interface IIgrejaService
     Task<Result<CongregacaoResponse>> DefinirDirigenteAsync(Guid id, DefinirDirigenteRequest request, CancellationToken ct);
 }
 
-public class IgrejaService(
+public partial class IgrejaService(
     IRepository<Igreja> igrejas,
     IRepository<Congregacao> congregacoes,
     IRepository<Membro> membros,
@@ -51,7 +53,58 @@ public class IgrejaService(
 
         var igreja = new Igreja(request.Nome, request.NomeCurto, request.Cnpj, request.Email, request.Telefone,
             request.Endereco.ParaDominio(), request.LogoUrl);
-        var sede = igreja.CriarSede(request.NomeSede);
+        var (sede, admin) = await CriarComAdministradorAsync(igreja, request.NomeSede, request.Administrador.Nome, emailAdmin, request.Administrador.Senha, ct);
+
+        var convite = string.IsNullOrWhiteSpace(request.Administrador.Senha) && await authService.EnviarConviteAsync(admin, Roles.Administrador, ct);
+        var response = await queries.ObterAsync(igreja.Id, ct) ?? throw new NaoEncontradoException("Igreja");
+        return new CriarIgrejaResponse(response, sede.Id, admin.Id, convite);
+    }
+
+    public async Task<Result<CadastroIgrejaResponse>> CadastrarAsync(CadastroIgrejaRequest r, CancellationToken ct)
+    {
+        if (currentUser.Autenticado)
+            throw new AcessoNegadoException("Saia da sua conta para cadastrar uma nova igreja.");
+
+        var nomeIgreja = NomeSemLink(r.NomeIgreja, "Nome da igreja", 120);
+        var nomeResponsavel = NomeSemLink(r.NomeResponsavel, "Nome do responsável", 150);
+        var email = Domain.ValueObjects.Email.Criar(r.Email).Endereco;
+
+        // Não revela na tela quais e-mails têm conta: a orientação vai para a caixa de entrada do dono.
+        if (await userManager.FindByEmailAsync(email) is { } existente)
+            return new CadastroIgrejaResponse(await authService.EnviarContaExistenteAsync(existente, ct));
+
+        var igreja = new Igreja(nomeIgreja, null, null, null, r.Telefone, null, null);
+        User admin;
+        try
+        {
+            (_, admin) = await CriarComAdministradorAsync(igreja, null, nomeResponsavel, email, null, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Envio duplo do formulário: o outro pedido gravou primeiro e já está mandando o e-mail.
+            if (await userManager.FindByEmailAsync(email) is null)
+                throw;
+            throw new ConflitoException("Este cadastro já está sendo processado. Confira o seu e-mail em instantes.");
+        }
+
+        return new CadastroIgrejaResponse(await authService.EnviarConfirmacaoCadastroAsync(admin, igreja.Nome, ct));
+    }
+
+    /// <summary>O cadastro é público e estes textos vão no e-mail: sem links, para não servir de envio de spam ou golpe.</summary>
+    private static string NomeSemLink(string valor, string campo, int max)
+    {
+        var texto = Guard.Obrigatorio(valor, campo, max);
+        return PareceLink().IsMatch(texto) ? throw new DomainException($"{campo} não pode conter links.") : texto;
+    }
+
+    [GeneratedRegex(@"[/\\@]|www\.|\.(com|net|org|br|io|app|site|online|xyz|info|me|co)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex PareceLink();
+
+    /// <summary>Grava igreja, sede e administrador juntos: ou tudo, ou nada.</summary>
+    private async Task<(Congregacao Sede, User Admin)> CriarComAdministradorAsync(Igreja igreja, string? nomeSede, string nomeAdmin, string emailAdmin,
+        string? senha, CancellationToken ct)
+    {
+        var sede = igreja.CriarSede(nomeSede);
 
         await uow.BeginTransactionAsync(ct);
         try
@@ -59,10 +112,10 @@ public class IgrejaService(
             igrejas.Adicionar(igreja);
             await uow.CommitAsync(ct);
 
-            var admin = new User(request.Administrador.Nome, emailAdmin, igreja.Id, congregacaoId: null, membroId: null);
-            var criado = string.IsNullOrWhiteSpace(request.Administrador.Senha)
+            var admin = new User(nomeAdmin, emailAdmin, igreja.Id, congregacaoId: null, membroId: null);
+            var criado = string.IsNullOrWhiteSpace(senha)
                 ? await userManager.CreateAsync(admin)
-                : await userManager.CreateAsync(admin, request.Administrador.Senha);
+                : await userManager.CreateAsync(admin, senha);
 
             if (!criado.Succeeded)
                 throw new DomainException(string.Join(" ", criado.Errors.Select(e => e.Description)));
@@ -70,12 +123,8 @@ public class IgrejaService(
             await userManager.AddToRoleAsync(admin, Roles.Administrador);
             await uow.CommitTransactionAsync(ct);
 
-            var convite = string.IsNullOrWhiteSpace(request.Administrador.Senha) && await authService.EnviarConviteAsync(admin, Roles.Administrador, ct);
-
             logger.LogInformation("Igreja {IgrejaId} criada com administrador {UserId}.", igreja.Id, admin.Id);
-
-            var response = await queries.ObterAsync(igreja.Id, ct) ?? throw new NaoEncontradoException("Igreja");
-            return new CriarIgrejaResponse(response, sede.Id, admin.Id, convite);
+            return (sede, admin);
         }
         catch
         {

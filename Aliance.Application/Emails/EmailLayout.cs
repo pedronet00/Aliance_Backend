@@ -9,6 +9,13 @@ public sealed record EmailMarca(string NomeIgreja, string? LogoUrl = null, strin
     public static readonly EmailMarca Sistema = new("Aliance");
 }
 
+/// <summary>Logos do Aliance embutidas nos e-mails (referenciadas no HTML como "cid:nome").</summary>
+public static class EmailLogos
+{
+    public const string Cabecalho = "logo-cabecalho";
+    public const string Rodape = "logo-rodape";
+}
+
 /// <summary>
 /// Moldura comum dos e-mails (mesma técnica do OdonTech): tabelas e estilos inline, porque Gmail/Outlook
 /// ignoram boa parte do CSS; versão em texto puro sempre junto. Paleta própria do Aliance: berinjela e dourado.
@@ -42,7 +49,15 @@ internal static class EmailLayout
     {
         var ano = DateTime.UtcNow.Year;
 
-        var cabecalho = string.IsNullOrWhiteSpace(marca.LogoUrl)
+        // E-mails do próprio Aliance levam a logo no topo; os das igrejas têm a marca da igreja no topo e a logo no rodapé.
+        var doSistema = marca == EmailMarca.Sistema;
+        var assinatura = doSistema
+            ? $"Enviado pelo Aliance · © {ano}"
+            : $"""Enviado pelo<br><img src="cid:{EmailLogos.Rodape}" width="108" height="20" alt="Aliance" style="display:inline-block;border:0;margin-top:6px;font-weight:700;color:{Muted};">""";
+
+        var cabecalho = doSistema
+            ? $"""<img src="cid:{EmailLogos.Cabecalho}" width="194" height="36" alt="Aliance" style="display:block;border:0;outline:none;font-family:{Fonte};font-size:22px;font-weight:700;color:#FFFFFF;">"""
+            : string.IsNullOrWhiteSpace(marca.LogoUrl)
             ? $"""<span style="font-family:{Fonte};font-size:22px;font-weight:700;color:#FFFFFF;letter-spacing:-0.2px;">{H(marca.NomeIgreja)}</span>"""
             : $"""<img src="{H(marca.LogoUrl)}" height="48" alt="{H(marca.NomeIgreja)}" style="display:block;border:0;outline:none;height:48px;max-width:260px;font-family:{Fonte};font-size:20px;color:#FFFFFF;">""";
 
@@ -89,7 +104,7 @@ internal static class EmailLayout
                   <td style="padding:24px 12px 0;font-family:{{Fonte}};font-size:13px;line-height:1.6;color:{{Muted}};text-align:center;">
                     {{contato}}
                     Você recebeu este e-mail porque tem cadastro em {{H(marca.NomeIgreja)}}.<br>
-                    Enviado pelo Aliance · © {{ano}}
+                    {{assinatura}}
                   </td>
                 </tr>
               </table>

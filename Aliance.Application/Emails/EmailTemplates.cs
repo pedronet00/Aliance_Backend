@@ -47,6 +47,65 @@ public static class EmailTemplates
         return Mensagem(marca, para, assunto, $"Crie sua senha em até {validade}.", conteudo, texto);
     }
 
+    /// <summary>Confirmação do cadastro público. Vai com a marca do Aliance: a igreja ainda não foi confirmada.</summary>
+    public static EmailMensagem CadastroIgreja(string para, string nome, string nomeIgreja, string urlDefinirSenha, int validadeMinutos)
+    {
+        var marca = EmailMarca.Sistema;
+        var primeiroNome = PrimeiroNome(nome);
+        const string assunto = "Confirme o cadastro da sua igreja no Aliance";
+        var validade = Validade(validadeMinutos);
+
+        var conteudo = string.Concat(
+            Titulo("Falta só criar a sua senha"),
+            Paragrafo($"Olá, {H(primeiroNome)}! Recebemos o cadastro da igreja <strong style=\"color:{Ink};\">{H(nomeIgreja)}</strong> no Aliance."),
+            Paragrafo("Para confirmar o seu e-mail e começar a usar, crie a sua senha:"),
+            Botao("Criar minha senha", urlDefinirSenha),
+            Caixa($"""
+                <strong style="color:{Ink};">O link vale por {validade}.</strong> Se expirar, faça o cadastro de novo com o mesmo e-mail para receber outro.<br>
+                Não foi você? Pode ignorar este e-mail.
+                """),
+            LinkAlternativo(urlDefinirSenha));
+
+        var texto = Texto(marca,
+            $"Olá, {primeiroNome}!",
+            "",
+            $"Recebemos o cadastro da igreja {nomeIgreja} no Aliance.",
+            "Para confirmar o seu e-mail e começar a usar, crie a sua senha:",
+            urlDefinirSenha,
+            "",
+            $"O link vale por {validade}. Se expirar, faça o cadastro de novo com o mesmo e-mail para receber outro.",
+            "Não foi você? Ignore este e-mail.");
+
+        return Mensagem(marca, para, assunto, $"Crie sua senha em até {validade}.", conteudo, texto);
+    }
+
+    /// <summary>Tentaram cadastrar uma igreja com um e-mail que já tem conta.</summary>
+    public static EmailMensagem ContaExistente(string para, string nome, string urlApp)
+    {
+        var marca = EmailMarca.Sistema;
+        var primeiroNome = PrimeiroNome(nome);
+        const string assunto = "Você já tem uma conta no Aliance";
+        const string orientacao = "Se esqueceu a senha, use \"Esqueci minha senha\" na tela de entrada. Para cadastrar outra igreja, use um e-mail diferente.";
+
+        var conteudo = string.Concat(
+            Titulo("Você já tem uma conta"),
+            Paragrafo($"Olá, {H(primeiroNome)}! Recebemos um cadastro de igreja com este e-mail, mas ele já tem uma conta no Aliance. Nenhuma igreja nova foi criada."),
+            Botao("Entrar no Aliance", urlApp),
+            Paragrafo(H(orientacao)),
+            Paragrafo("Não foi você? Pode ignorar este e-mail: nada mudou na sua conta.", $"font-size:14px;color:{Muted};"));
+
+        var texto = Texto(marca,
+            $"Olá, {primeiroNome}!",
+            "",
+            "Recebemos um cadastro de igreja com este e-mail, mas ele já tem uma conta no Aliance. Nenhuma igreja nova foi criada.",
+            $"Entrar: {urlApp}",
+            "",
+            orientacao,
+            "Não foi você? Ignore este e-mail: nada mudou na sua conta.");
+
+        return Mensagem(marca, para, assunto, "Entre com a sua conta atual.", conteudo, texto);
+    }
+
     public static EmailMensagem RecuperacaoSenha(EmailMarca marca, string para, string nome, string urlRedefinicao, int validadeMinutos)
     {
         var primeiroNome = PrimeiroNome(nome);

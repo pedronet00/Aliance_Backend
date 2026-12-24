@@ -30,6 +30,12 @@ public interface IAuthService
 
     /// <summary>Monta o link de criação de senha e envia o convite (usado no cadastro de usuários e igrejas).</summary>
     Task<bool> EnviarConviteAsync(User user, string perfil, CancellationToken ct);
+
+    /// <summary>Cadastro público de igreja: link para o responsável confirmar o e-mail criando a senha.</summary>
+    Task<bool> EnviarConfirmacaoCadastroAsync(User user, string nomeIgreja, CancellationToken ct);
+
+    /// <summary>Cadastro com e-mail que já tem conta: reenvia o link, se a senha nunca foi criada, ou orienta a entrar.</summary>
+    Task<bool> EnviarContaExistenteAsync(User user, CancellationToken ct);
 }
 
 public class AuthService(
@@ -71,8 +77,7 @@ public class AuthService(
             return Falha<LoginResponse>(CodigosErro.NaoAutenticado, bloqueio);
 
         await userManager.ResetAccessFailedCountAsync(user);
-        user.RegistrarAcesso();
-        await userManager.UpdateAsync(user);
+        await refreshTokens.RegistrarAcessoAsync(user.Id, ct);
 
         logger.LogInformation("Login do usuário {UserId}.", user.Id);
         return await EmitirAsync(user, igrejaSelecionada: null, ct);
@@ -216,10 +221,30 @@ public class AuthService(
         return true;
     }
 
+    public async Task<bool> EnviarConfirmacaoCadastroAsync(User user, string nomeIgreja, CancellationToken ct) =>
+        await emailService.EnviarAsync(
+            EmailTemplates.CadastroIgreja(user.Email!, user.Nome, nomeIgreja, await UrlConviteAsync(user), TokenProviders.ValidadeConviteMinutos),
+            new EmailContexto(user.IgrejaId, CategoriaEmail.Convite, user.Id), ct);
+
+    public async Task<bool> EnviarContaExistenteAsync(User user, CancellationToken ct)
+    {
+        if (user.Ativo && user.IgrejaId is { } igrejaId && !await userManager.HasPasswordAsync(user))
+        {
+            var igreja = await igrejas.ObterOuFalharAsync(igrejaId, "Igreja", ct);
+            return await EnviarConfirmacaoCadastroAsync(user, igreja.Nome, ct);
+        }
+
+        var baseUrl = emailOptions.Value.FrontendUrl.TrimEnd('/');
+        return await emailService.EnviarAsync(EmailTemplates.ContaExistente(user.Email!, user.Nome, baseUrl),
+            new EmailContexto(user.IgrejaId, CategoriaEmail.Convite, user.Id), ct);
+    }
+
+    private async Task<string> UrlConviteAsync(User user) => MontarUrl("definir-senha", user.Email!,
+        await userManager.GenerateUserTokenAsync(user, TokenProviders.Convite, TokenProviders.PropositoConvite));
+
     public async Task<bool> EnviarConviteAsync(User user, string perfil, CancellationToken ct)
     {
-        var token = await userManager.GenerateUserTokenAsync(user, TokenProviders.Convite, TokenProviders.PropositoConvite);
-        var url = MontarUrl("definir-senha", user.Email!, token);
+        var url = await UrlConviteAsync(user);
         var marca = await marcaService.ObterAsync(user.IgrejaId, ct);
 
         return await emailService.EnviarAsync(

@@ -1,3 +1,4 @@
+using Aliance.Infrastructure.Emails;
 using Aliance.API.Configurations;
 using Aliance.Application;
 using Aliance.Application.Common;
@@ -61,6 +62,9 @@ builder.Services.AddRateLimiter(options =>
     options.AddPolicy("auth", context => RateLimitPartition.GetFixedWindowLimiter(
         context.Connection.RemoteIpAddress?.ToString() ?? "anon",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1) }));
+    options.AddPolicy("cadastro", context => RateLimitPartition.GetFixedWindowLimiter(
+        context.Connection.RemoteIpAddress?.ToString() ?? "anon",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 5, Window = TimeSpan.FromMinutes(10) }));
     options.AddPolicy("publico", context => RateLimitPartition.GetFixedWindowLimiter(
         context.Connection.RemoteIpAddress?.ToString() ?? "anon",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 30, Window = TimeSpan.FromMinutes(1) }));
@@ -110,6 +114,13 @@ app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
+app.MapGet(LogosAliance.Rota + "/{nome}.png", (string nome, HttpContext http) =>
+{
+    if (LogosAliance.Obter(nome) is not { } imagem)
+        return Results.NotFound();
+    http.Response.Headers.CacheControl = "public,max-age=604800";
+    return Results.File(imagem, "image/png");
+}).AllowAnonymous().ExcludeFromDescription();
 app.MapGet("/health", () => Results.Ok(new { status = "ok" })).AllowAnonymous().ExcludeFromDescription();
 
 app.Run();

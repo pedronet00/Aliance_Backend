@@ -37,7 +37,7 @@ public class User : IdentityUser<Guid>
         MembroId = Guard.IdOpcional(membroId);
     }
 
-    public void RegistrarAcesso() => UltimoAcesso = DateTime.UtcNow;
+
     public void Desativar() => Ativo = false;
     public void Reativar() => Ativo = true;
 }

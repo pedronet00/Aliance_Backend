@@ -22,4 +22,8 @@
     <ProjectReference Include="..\Aliance.Application\Aliance.Application.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <EmbeddedResource Include="Emails\Imagens\*.png" />
+  </ItemGroup>
+
 </Project>

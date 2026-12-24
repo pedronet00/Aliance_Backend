@@ -1,4 +1,23 @@
-# Respostas às pendências do front-end (23/12/2026)
+# Mudanças da API para o front-end (23/12/2026)
+
+## Endereços de produção
+
+Sistema: `https://sistema.aliance.app.br`. API: `https://api.aliance.app.br/api/v1`. Trocar o endereço antigo (`api.aliance.com.br`) em `src/infrastructure/config/api.ts` e no `.env.example`.
+
+## Cadastro de novas igrejas (público, gratuito)
+
+`POST /cadastro`, sem token: `{ nomeIgreja, telefone?, nomeResponsavel, email }` → `{ emailEnviado }`.
+
+1. Criar a tela pública (sugestão: `/cadastro`), com link "Cadastre sua igreja" na tela de entrada. Não há plano, cobrança nem período de teste.
+2. Com `emailEnviado: true`, mostrar "Enviamos um link para {email}. Abra-o para criar a sua senha." O link leva a `/definir-senha`, a mesma tela do convite; depois é só entrar. A pessoa vira Administrador da igreja, que já nasce com a congregação Sede.
+3. Com `emailEnviado: false`, o cadastro foi gravado, mas o e-mail não saiu. Oferecer "Enviar de novo", que repete o mesmo `POST` (não duplica a igreja).
+4. Se o e-mail já tiver conta, a resposta é a mesma e a orientação vai por e-mail. Não diga na tela que o e-mail já existe.
+
+Erros: 400 (campo inválido ou nome com link), 403 (enviado com token de quem está logado), 409 (envio duplo), 429 (mais de 5 cadastros em 10 minutos do mesmo IP).
+
+Na lista de igrejas do SuperAdmin, `acessoAtivado: false` indica um cadastro em que ninguém criou a senha ainda.
+
+# Respostas às pendências do front-end
 
 Os 23 itens de `PENDENCIAS_BACKEND.md` foram atendidos na API. Sem migration nova. Abaixo, o que muda no contrato e o que o front pode simplificar.
 
